@@ -1,5 +1,6 @@
 module Clash.IP.UART.Rx
   ( uartRx,
+    UartRxResult (..),
   )
 where
 
@@ -8,13 +9,13 @@ import Clash.IP.UART.Utils
 import Clash.Prelude
 
 -- | Configurable UART receiver. A completed, parity-checked frame produces
--- 'Just' the received word for one clock cycle; framing/parity errors produce
--- no output. The returned word is nine bits wide for 5- to 9-bit UART modes.
+-- 'Just' a result for one clock cycle. The returned word is nine bits wide for
+-- 5- to 9-bit UART modes.
 uartRx ::
   HiddenClockResetEnable dom =>
   UartConfig ->
   Signal dom Bit ->
-  Signal dom (Maybe (BitVector 9))
+  Signal dom (Maybe UartRxResult)
 uartRx cfg rx = mealy gatedStep IdleLow (bundle (baudTick cfg, rxSynchronizer rx))
  where
   gatedStep state (tick, rxBit)
@@ -31,7 +32,14 @@ data RxState
   | StopTwo (Index 16) (Vec 3 Bit) (BitVector 9)
   deriving (Generic, NFDataX)
 
-rxStep :: UartConfig -> RxState -> Bit -> (RxState, Maybe (BitVector 9))
+-- | Result emitted after a UART frame has been sampled.
+data UartRxResult
+  = Received (BitVector 9)
+  | ParityError
+  | StopBitError
+  deriving (Show, Eq, Generic, NFDataX)
+
+rxStep :: UartConfig -> RxState -> Bit -> (RxState, Maybe UartRxResult)
 rxStep _ IdleLow rxInput
   | rxInput == 1 = (IdleHigh, Nothing)
   | otherwise = (IdleLow, Nothing)
@@ -69,16 +77,16 @@ rxStep config (ParityEval cycleIndex samples dataWord) rxInput
     | otherwise = sampledBit
   finishBit
     | sampledBit == expectedParity = (StopOne 0 emptySample dataWord, Nothing)
-    | otherwise = (IdleLow, Nothing)
+    | otherwise = (IdleLow, Just ParityError)
 rxStep config (StopOne cycleIndex samples dataWord) rxInput
   | cycleIndex == 15 = finishBit
   | otherwise = (StopOne nextCycleIndex updatedSamples dataWord, Nothing)
  where
   (nextCycleIndex, updatedSamples, sampledBit) = sampleAndEvaluateAt 7 cycleIndex samples rxInput
   finishBit
-    | sampledBit == 1 && stopBits config == OneStopBit = (IdleHigh, Just dataWord)
+    | sampledBit == 1 && stopBits config == OneStopBit = (IdleHigh, Just (Received dataWord))
     | sampledBit == 1 = (StopTwo 0 emptySample dataWord, Nothing)
-    | otherwise = (IdleLow, Nothing)
+    | otherwise = (IdleLow, Just StopBitError)
 rxStep config (StopTwo cycleIndex samples dataWord) rxInput
   | cycleIndex == evaluationCycle = finishBit
   | otherwise = (StopTwo nextCycleIndex updatedSamples dataWord, Nothing)
@@ -88,5 +96,5 @@ rxStep config (StopTwo cycleIndex samples dataWord) rxInput
     | otherwise = (7, 15)
   (nextCycleIndex, updatedSamples, sampledBit) = sampleAndEvaluateAt sampleStartCycle cycleIndex samples rxInput
   finishBit
-    | sampledBit == 1 = (IdleHigh, Just dataWord)
-    | otherwise = (IdleLow, Nothing)
+    | sampledBit == 1 = (IdleHigh, Just (Received dataWord))
+    | otherwise = (IdleLow, Just StopBitError)

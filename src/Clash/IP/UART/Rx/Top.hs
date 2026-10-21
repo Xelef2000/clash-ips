@@ -1,10 +1,11 @@
 module Clash.IP.UART.Rx.Top
   ( defaultUartConfig,
+    adapter,
     topEntity,
   )
 where
 
-import Clash.IP.UART.Rx (uartRx)
+import Clash.IP.UART.Rx (UartRxResult (..), uartRx)
 import Clash.IP.UART.Types
 import Clash.Prelude
 
@@ -28,8 +29,19 @@ topEntity ::
   (Signal System (BitVector 9), Signal System Bit)
 topEntity clock reset enable rxInput =
   withClockResetEnable clock reset enable (adapter (uartRx defaultUartConfig rxInput))
+
+-- | Convert receiver events to the unchanged data/valid top-level interface.
+-- Error events are intentionally not exposed at this interface.
+adapter ::
+  Signal dom (Maybe UartRxResult) ->
+  (Signal dom (BitVector 9), Signal dom Bit)
+adapter receivedResult = (fmap dataOutput receivedResult, fmap validOutput receivedResult)
  where
-  adapter receivedData = (fmap (maybe 0 id) receivedData, fmap (maybe 0 (const 1)) receivedData)
+  dataOutput (Just (Received dataWord)) = dataWord
+  dataOutput _ = 0
+
+  validOutput (Just (Received _)) = 1
+  validOutput _ = 0
 
 {-# ANN topEntity (Synthesize
   { t_name = "uartRx"
