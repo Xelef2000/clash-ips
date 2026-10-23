@@ -28,14 +28,14 @@ topEntity ::
   Signal System Bit ->
   (Signal System (BitVector 9), Signal System Bit)
 topEntity clock reset enable rxInput =
-  withClockResetEnable clock reset enable (adapter (uartRx defaultUartConfig rxInput))
+  withClockResetEnable clock reset enable (adapterTx (uartRx defaultUartConfig rxInput))
 
 -- | Convert receiver events to the unchanged data/valid top-level interface.
 -- Error events are intentionally not exposed at this interface.
-adapter ::
+adapterTx ::
   Signal dom (Maybe UartRxResult) ->
   (Signal dom (BitVector 9), Signal dom Bit)
-adapter receivedResult = (fmap dataOutput receivedResult, fmap validOutput receivedResult)
+adapterTx receivedResult = (fmap dataOutput receivedResult, fmap validOutput receivedResult)
  where
   dataOutput (Just (Received dataWord)) = dataWord
   dataOutput _ = 0
