@@ -38,6 +38,8 @@ library
     Clash.IP.UART.Utils
     Clash.IP.UART.Rx
     Clash.IP.UART.Rx.Top
+    Clash.IP.UART.Tx
+    Clash.IP.UART.Tx.Top
 
 executable clash
   main-is: Clash.hs

@@ -32,10 +32,10 @@ topEntity clock reset enable rxInput =
 
 -- | Convert receiver events to the unchanged data/valid top-level interface.
 -- Error events are intentionally not exposed at this interface.
-adapterTx ::
+adapter ::
   Signal dom (Maybe UartRxResult) ->
   (Signal dom (BitVector 9), Signal dom Bit)
-adapterTx receivedResult = (fmap dataOutput receivedResult, fmap validOutput receivedResult)
+adapter receivedResult = (fmap dataOutput receivedResult, fmap validOutput receivedResult)
  where
   dataOutput (Just (Received dataWord)) = dataWord
   dataOutput _ = 0
