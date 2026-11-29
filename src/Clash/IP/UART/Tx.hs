@@ -8,7 +8,7 @@ import Clash.IP.UART.Types
 import Clash.IP.UART.Utils
 import Clash.Prelude
 
-type UartTxReady = Bit
+data UartTxReady = Ready | NotReady
 
 uartTx ::
   HiddenClockResetEnable dom =>
@@ -48,4 +48,7 @@ txOutput ::
   UartConfig -> 
   TxState ->
   (UartTxReady, Bit)
-txOutput = undefined
+
+txOutput _ Idle = (Ready, 0)
+
+txOutput _ _ = undefined
