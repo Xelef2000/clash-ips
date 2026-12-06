@@ -61,3 +61,13 @@ test-suite uart-rx-test
     base,
     clash-ips,
     clash-prelude
+
+test-suite uart-tx-test
+  type: exitcode-stdio-1.0
+  main-is: Main.hs
+  hs-source-dirs: test/uart-tx
+  default-language: Haskell2010
+  build-depends:
+    base,
+    clash-ips,
+    clash-prelude

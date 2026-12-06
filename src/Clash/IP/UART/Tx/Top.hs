@@ -5,7 +5,7 @@ module Clash.IP.UART.Tx.Top
   )
 where
 
-import Clash.IP.UART.Rx (UartRxResult (..), uartRx)
+import Clash.IP.UART.Tx (UartTxReady (..), uartTx)
 import Clash.IP.UART.Types
 import Clash.Prelude
 
@@ -20,32 +20,35 @@ defaultUartConfig =
       stopBits = OneStopBit
     }
 
--- | Standalone UART RX IP top entity. 'DOUT' is zero when 'VALID' is low.
+-- | Standalone UART TX IP top entity. Present 'DIN' with 'VALID' high
+-- while 'READY' is high to start a frame.
 topEntity ::
   Clock System ->
   Reset System ->
   Enable System ->
+  Signal System (BitVector 9) ->
   Signal System Bit ->
-  (Signal System (BitVector 9), Signal System Bit)
-topEntity clock reset enable rxInput =
-  withClockResetEnable clock reset enable (adapter (uartRx defaultUartConfig rxInput))
-
--- | Convert receiver events to the unchanged data/valid top-level interface.
--- Error events are intentionally not exposed at this interface.
-adapter ::
-  Signal dom (Maybe UartRxResult) ->
-  (Signal dom (BitVector 9), Signal dom Bit)
-adapter receivedResult = (fmap dataOutput receivedResult, fmap validOutput receivedResult)
+  (Signal System Bit, Signal System Bit)
+topEntity clock reset enable dataInput validInput =
+  withClockResetEnable clock reset enable $
+    adapter (uartTx defaultUartConfig (liftA2 inputWord dataInput validInput))
  where
-  dataOutput (Just (Received dataWord)) = dataWord
-  dataOutput _ = 0
+  inputWord dataWord valid
+    | valid == 1 = Just dataWord
+    | otherwise = Nothing
 
-  validOutput (Just (Received _)) = 1
-  validOutput _ = 0
+-- | Convert the core's ready flag to a top-level bit, followed by serial TX.
+adapter ::
+  (Signal dom UartTxReady, Signal dom Bit) ->
+  (Signal dom Bit, Signal dom Bit)
+adapter (ready, tx) = (fmap readyOutput ready, tx)
+ where
+  readyOutput Ready = 1
+  readyOutput NotReady = 0
 
 {-# ANN topEntity (Synthesize
-  { t_name = "uartRx"
-  , t_inputs = [PortName "CLK", PortName "RST", PortName "EN", PortName "RX"]
-  , t_output = PortProduct "" [PortName "DOUT", PortName "VALID"]
+  { t_name = "uartTx"
+  , t_inputs = [PortName "CLK", PortName "RST", PortName "EN", PortName "DIN", PortName "VALID"]
+  , t_output = PortProduct "" [PortName "READY", PortName "TX"]
   }) #-}
 {-# OPAQUE topEntity #-}
